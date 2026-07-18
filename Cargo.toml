@@ -1,0 +1,7 @@
+[workspace]
+members = [
+"clicker-lib",
+"left-clicker",
+"right-clicker",
+]
+resolver = "2"
