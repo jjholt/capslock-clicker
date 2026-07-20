@@ -31,29 +31,14 @@ impl ClickerThread {
         let mut keyboard = self.keyboard;
         let mut vdev = build_virtual_mouse(self.button)?;
 
-        let mut held: HashSet<u16> = HashSet::new();
+        let mut held: HashSet<Modifier> = HashSet::new();
 
-        let modifier_codes: Vec<(u16, u16)> = self
-            .modifiers
-            .iter()
-            .map(|m| {
-                let (l, r) = m.key_codes();
-                (l.0, r.0)
-            })
-            .collect();
-
-        let all_modifier_codes: Vec<(Modifier, u16, u16)> = [
+        let all_modifier_codes = [
             Modifier::Ctrl,
             Modifier::Shift,
             Modifier::Alt,
             Modifier::Super,
-        ]
-        .iter()
-        .map(|m| {
-            let (l, r) = m.key_codes();
-            (*m, l.0, r.0)
-        })
-        .collect();
+        ];
 
         let clicking = Arc::new(AtomicBool::new(false));
 
@@ -77,7 +62,7 @@ impl ClickerThread {
             });
         }
 
-        eprintln!(
+        println!(
             "[clicker] Watching button={:?} | modifiers={:?} | interval={:?}",
             self.button, self.modifiers, self.interval
         );
@@ -86,28 +71,26 @@ impl ClickerThread {
             for event in keyboard.fetch_events()? {
                 match event.destructure() {
                     EventSummary::Key(_, code, value) => {
-                        let raw = code.0;
-
                         if code != KeyCode::KEY_CAPSLOCK {
-                            match value {
-                                1 => {
-                                    held.insert(raw);
+                            if let Some(modifier) = code.to_modifier() {
+                                match value {
+                                    1 => {
+                                        held.insert(modifier);
+                                    }
+                                    0 => {
+                                        held.remove(&modifier);
+                                    }
+                                    _ => {}
                                 }
-                                0 => {
-                                    held.remove(&raw);
-                                }
-                                _ => {}
                             }
                         }
 
-                        let all_modifiers_held = modifier_codes
-                            .iter()
-                            .all(|(l, r)| held.contains(l) || held.contains(r));
+                        let all_modifiers_held = self.modifiers.iter().all(|m| held.contains(m));
 
                         let no_extra_modifiers = all_modifier_codes
                             .iter()
-                            .filter(|(m, _, _)| !self.modifiers.contains(m))
-                            .all(|(_, l, r)| !held.contains(l) && !held.contains(r));
+                            .filter(|m| !self.modifiers.contains(m))
+                            .all(|m| !held.contains(m));
 
                         let exact_match = all_modifiers_held && no_extra_modifiers;
 
@@ -126,18 +109,18 @@ impl ClickerThread {
                                     .collect::<Vec<_>>()
                                     .join("+");
                                 #[cfg(debug_assertions)]
-                                eprintln!("[clicker] Start clicking ({}+CapsLock)", desc);
+                                println!("[clicker] Start clicking ({}+CapsLock)", desc);
                                 clicking.store(true, Ordering::Relaxed);
                             }
                             (true, 0) => {
                                 #[cfg(debug_assertions)]
-                                eprintln!("[clicker] Stop clicking (CapsLock released)");
+                                println!("[clicker] Stop clicking (CapsLock released)");
                                 clicking.store(false, Ordering::Relaxed);
                             }
                             (false, 0) if clicking.load(Ordering::Relaxed) => {
                                 if !all_modifiers_held {
                                     #[cfg(debug_assertions)]
-                                    eprintln!("[clicker] Stop clicking (modifier released)");
+                                    println!("[clicker] Stop clicking (modifier released)");
                                     clicking.store(false, Ordering::Relaxed);
                                 }
                             }
@@ -147,6 +130,22 @@ impl ClickerThread {
                     _ => {}
                 }
             }
+        }
+    }
+}
+
+trait ToModifier {
+    fn to_modifier(self) -> Option<Modifier>;
+}
+
+impl ToModifier for KeyCode {
+    fn to_modifier(self) -> Option<Modifier> {
+        match self {
+            KeyCode::KEY_LEFTCTRL | KeyCode::KEY_RIGHTCTRL => Some(Modifier::Ctrl),
+            KeyCode::KEY_LEFTSHIFT | KeyCode::KEY_RIGHTSHIFT => Some(Modifier::Shift),
+            KeyCode::KEY_LEFTALT | KeyCode::KEY_RIGHTALT => Some(Modifier::Alt),
+            KeyCode::KEY_LEFTMETA | KeyCode::KEY_RIGHTMETA => Some(Modifier::Super),
+            _ => None,
         }
     }
 }

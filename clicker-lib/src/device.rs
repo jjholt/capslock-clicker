@@ -44,7 +44,7 @@ pub(crate) fn find_keyboard(needle: &str) -> Result<PathBuf, ClickerError> {
     });
 
     let (path, device) = candidates.remove(0);
-    eprintln!("[clicker] Using device {}: {}", path.display(), device.name().unwrap_or("<unknown>"));
+    println!("[clicker] Using device {}: {}", path.display(), device.name().unwrap_or("<unknown>"));
     Ok(path)
 }
 
